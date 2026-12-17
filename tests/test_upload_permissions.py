@@ -6,7 +6,8 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-import http_server
+from fileshare import config
+from fileshare.web import upload
 
 
 @unittest.skipIf(os.name == "nt", "Windows 没有 POSIX 读取权限")
@@ -30,11 +31,10 @@ class UploadPermissionsTest(unittest.TestCase):
                                 raise OSError(errno.EXDEV, "跨文件系统")
                             return replace(source, destination)
 
-                        handler = object.__new__(http_server.FileHandler)
-                        with patch.object(http_server, "SHARE_DIR", shared), \
-                             patch.object(http_server.os, "replace", side_effect=publish), \
-                             patch.object(http_server.os, "rename", side_effect=OSError(errno.EXDEV, "跨文件系统")):
-                            result = handler._save_upload(temporary, name, "音乐")
+                        with patch.object(config, "SHARE_DIR", shared), \
+                             patch.object(upload.os, "replace", side_effect=publish), \
+                             patch.object(upload.os, "rename", side_effect=OSError(errno.EXDEV, "跨文件系统")):
+                            result = upload.save_upload(temporary, name, "音乐")
                         saved = os.path.join(shared, result)
                         self.assertEqual(stat.S_IMODE(os.stat(saved).st_mode), 0o644)
                         with open(saved, "rb") as audio:

@@ -11,7 +11,11 @@ import unittest
 from collections import namedtuple
 from unittest.mock import patch
 
-import http_server as server
+from http.server import ThreadingHTTPServer
+
+from fileshare import config
+from fileshare.web import upload
+from fileshare.web.handler import FileHandler
 
 
 def multipart(files, closing=True):
@@ -30,12 +34,13 @@ class UploadIntegrityTest(unittest.TestCase):
         self.spool = os.path.join(self.root.name, "spool")
         os.mkdir(self.shared)
         os.mkdir(self.spool)
-        for name, value in (("SHARE_DIR", self.shared), ("SPOOL_DIR", self.spool),
-                            ("upload_slots", threading.BoundedSemaphore(2))):
-            patcher = patch.object(server, name, value)
+        for module, name, value in ((config, "SHARE_DIR", self.shared),
+                                    (config, "SPOOL_DIR", self.spool),
+                                    (upload, "upload_slots", threading.BoundedSemaphore(2))):
+            patcher = patch.object(module, name, value)
             patcher.start()
             self.addCleanup(patcher.stop)
-        self.handler = object.__new__(server.FileHandler)
+        self.handler = object.__new__(FileHandler)
         self.replies = []
         self.handler._send_json = lambda data, code=200: self.replies.append((code, data))
 
@@ -45,7 +50,7 @@ class UploadIntegrityTest(unittest.TestCase):
             "Content-Length": str(len(body) if declared_length is None else declared_length),
         }
         self.handler.rfile = reader if reader is not None else io.BytesIO(body)
-        self.handler._api_upload()
+        upload.api_upload(self.handler)
         self.assertEqual(os.listdir(self.spool), [])
         return self.replies[-1]
 
@@ -87,7 +92,7 @@ class UploadIntegrityTest(unittest.TestCase):
         self.assertEqual(os.listdir(self.shared), [])
 
     def test_limit_in_final_buffer_and_following_file(self):
-        with patch.object(server, "MAX_UPLOAD_BYTES", 10):
+        with patch.object(config, "MAX_UPLOAD_BYTES", 10):
             code, data = self.upload(multipart([("big.bin", b"x" * 11), ("ok.bin", b"ok")]))
         self.assertEqual(code, 200)
         self.assertEqual(data["oversize"], ["big.bin"])
@@ -95,7 +100,7 @@ class UploadIntegrityTest(unittest.TestCase):
         self.assertFalse(os.path.exists(os.path.join(self.shared, "big.bin")))
 
     def test_limit_across_buffers(self):
-        with patch.object(server, "MAX_UPLOAD_BYTES", 100000):
+        with patch.object(config, "MAX_UPLOAD_BYTES", 100000):
             code, _ = self.upload(multipart([("big.bin", b"x" * 200000)]))
         self.assertEqual(code, 413)
         self.assertEqual(os.listdir(self.shared), [])
@@ -127,14 +132,14 @@ class UploadIntegrityTest(unittest.TestCase):
             def write(self, data):
                 raise OSError(errno.ENOSPC, "磁盘已满")
 
-        with patch.object(server.os, "fdopen", side_effect=lambda fd, mode: FullDisk(fd)):
+        with patch.object(upload.os, "fdopen", side_effect=lambda fd, mode: FullDisk(fd)):
             code, _ = self.upload(multipart([("bad.bin", b"data")]))
         self.assertEqual(code, 500)
         self.assertEqual(os.listdir(self.shared), [])
 
     def test_disk_space_precheck(self):
         usage = namedtuple("Usage", "total used free")(1000, 999, 1)
-        with patch.object(server.shutil, "disk_usage", return_value=usage):
+        with patch.object(upload.shutil, "disk_usage", return_value=usage):
             code, _ = self.upload(multipart([("bad.bin", b"data")]))
         self.assertEqual(code, 507)
         self.assertEqual(os.listdir(self.shared), [])
@@ -155,8 +160,8 @@ class UploadIntegrityTest(unittest.TestCase):
                 partial.write(b"partial")
             raise OSError(errno.ENOSPC, "目标盘已满")
 
-        with patch.object(server.os, "replace", side_effect=cross_disk), \
-             patch.object(server.shutil, "copyfile", side_effect=failed_copy):
+        with patch.object(upload.os, "replace", side_effect=cross_disk), \
+             patch.object(upload.shutil, "copyfile", side_effect=failed_copy):
             code, _ = self.upload(multipart([("file.bin", b"new data")]))
         self.assertEqual(code, 500)
         self.assertEqual(os.listdir(self.shared), ["file.bin"])
@@ -164,14 +169,14 @@ class UploadIntegrityTest(unittest.TestCase):
             self.assertEqual(saved.read(), b"original")
 
     def test_busy_and_released_after_failure(self):
-        server.upload_slots.acquire()
-        server.upload_slots.acquire()
+        upload.upload_slots.acquire()
+        upload.upload_slots.acquire()
         try:
             code, _ = self.upload(multipart([("file.bin", b"data")]))
             self.assertEqual(code, 503)
         finally:
-            server.upload_slots.release()
-            server.upload_slots.release()
+            upload.upload_slots.release()
+            upload.upload_slots.release()
         code, _ = self.upload(b"bad")
         self.assertEqual(code, 400)
         code, data = self.upload(multipart([("file.bin", b"data")]))
@@ -188,12 +193,12 @@ class UploadIntegrityTest(unittest.TestCase):
         self.assertEqual((code, data["count"]), (200, 1))
 
     def live_server(self):
-        class Handler(server.FileHandler):
+        class Handler(FileHandler):
             timeout = 0.5
             def log_message(self, *args):
                 pass
 
-        httpd = server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        httpd = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
         thread = threading.Thread(target=httpd.serve_forever, daemon=True)
         thread.start()
         self.addCleanup(httpd.server_close)

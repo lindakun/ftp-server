@@ -13,7 +13,7 @@ import urllib.request
 import zipfile
 import io
 
-from clipboard_backup import backup
+from fileshare.clipboard.backup import backup
 
 
 class ClipboardPrimaryTest(unittest.TestCase):

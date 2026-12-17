@@ -11,7 +11,7 @@ import uuid
 
 BASE = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(BASE))
-from clipboard_sync import peer_config
+from fileshare.clipboard.sync import peer_config
 
 
 def main():

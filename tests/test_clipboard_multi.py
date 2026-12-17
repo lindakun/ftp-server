@@ -10,8 +10,8 @@ import time
 import zipfile
 from unittest.mock import patch
 
-from clipboard_sync import ClipboardStore, ClipboardSync, rank
-from test_clipboard_dual import ClipboardProcessTest
+from fileshare.clipboard.sync import ClipboardStore, ClipboardSync, rank
+from .test_clipboard_dual import ClipboardProcessTest
 
 
 class MultiClipboardTest(ClipboardProcessTest):

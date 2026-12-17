@@ -17,7 +17,7 @@ import zipfile
 from unittest.mock import patch
 import threading
 
-from clipboard_sync import ClipboardStore, ClipboardSync, rank
+from fileshare.clipboard.sync import ClipboardStore, ClipboardSync, rank
 
 
 class ClipboardProcessTest(unittest.TestCase):

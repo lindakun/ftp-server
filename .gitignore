@@ -2,30 +2,56 @@
 __pycache__/
 *.pyc
 *.pyo
+*.pyd
 .venv/
 venv/
 env/
+*.egg
 *.egg-info/
 dist/
 build/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
 
-# IDE
+# IDE / 编辑器
 .vscode/
 .idea/
+*.iml
 *.swp
 *.swo
+*~
+.project
+.classpath
 
-# Logs
+# 日志与临时文件
 logs/
 *.log
+*.tmp
+*.temp
+*.bak
+*.orig
+*.rej
+nul
 
 # OS
 Thumbs.db
+Desktop.ini
 .DS_Store
+._*
+.AppleDouble
+.LSOverride
+
+# 环境配置
+.env
+.env.*
+server.env
+server.env.*
 
 # Data（剪贴板内容与上传中转，属运行时数据，不入库）
 data/
-server.env
 shared/*
 
 # 本地工作记忆与工具数据（含内网/服务器信息，不入库）
@@ -35,6 +61,3 @@ shared/*
 deploy/nodes.local.md
 deploy/*.local.*
 *.local.md
-
-# Temp
-nul
